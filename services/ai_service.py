@@ -3,10 +3,10 @@ import re
 
 print("Loading AI summarization model...")
 
-# ✅ explicitly specify model (removes warning)
-_summarizer = pipeline(
-    task="summarization",
-    model="sshleifer/distilbart-cnn-12-6",
+# Lightweight summarization model (smaller RAM usage)
+summarizer = pipeline(
+    "summarization",
+    model="sshleifer/distilbart-cnn-6-6",
     device=-1
 )
 
@@ -14,71 +14,49 @@ print("AI model loaded.")
 
 
 # -----------------------------
-# Text cleaning
+# Clean text
 # -----------------------------
-def clean_text(text: str) -> str:
+def clean_text(text):
+
     if not text:
         return ""
 
     text = re.sub(r"[^\x00-\x7F]+", " ", text)
     text = re.sub(r"\s+", " ", text)
-    text = re.sub(r"\.{2,}", ".", text)
 
     return text.strip()
 
 
 # -----------------------------
-# Chunking
+# Generate summary
 # -----------------------------
-def chunk_text(text: str, max_words: int = 900):
-    words = text.split()
-    for i in range(0, len(words), max_words):
-        yield " ".join(words[i:i + max_words])
+def generate_summary(text):
 
-
-# -----------------------------
-# Safe summarization call
-# -----------------------------
-def _summarize(text: str):
-    return _summarizer(
-        text,
-        max_length=130,
-        min_length=30,
-        do_sample=False,
-    )[0]["summary_text"]
-
-
-# -----------------------------
-# MAIN FUNCTION
-# -----------------------------
-def generate_summary(text: str) -> str:
-    if not text or len(text.strip()) < 50:
-        return text
-
-    cleaned = clean_text(text)
-    chunks = list(chunk_text(cleaned))
-
-    partial_summaries = []
-
-    for chunk in chunks:
-        try:
-            partial_summaries.append(_summarize(chunk))
-        except Exception as e:
-            print(f"AI chunk failed: {e}")
-
-    if not partial_summaries:
+    if not text:
         return ""
 
-    combined = " ".join(partial_summaries)
-
     try:
-        final = _summarizer(
-            combined,
-            max_length=160,
-            min_length=40,
-            do_sample=False,
-        )[0]["summary_text"]
-    except Exception:
-        final = combined
 
-    return final.strip()
+        text = clean_text(text)
+
+        # limit input length so model doesn't crash
+        text = text[:1000]
+
+        result = summarizer(
+            text,
+            max_length=120,
+            min_length=30,
+            do_sample=False
+        )
+
+        summary = result[0]["summary_text"]
+
+        print("AI Summary generated:", summary[:100])
+
+        return summary
+
+    except Exception as e:
+
+        print("AI summarization failed:", e)
+
+        return ""
