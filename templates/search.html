@@ -1,63 +1,359 @@
-<!DOCTYPE html>
-<html lang="en">
+{% extends "layouts/base.html" %}
 
-<head>
+{% block content %}
 
-<meta charset="UTF-8">
-<title>Search Reports</title>
+<div class="container mt-4">
+    <h2>Search Reports</h2>
 
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- 🔍 Search -->
+    <input type="text" id="searchBox" class="form-control mb-3" placeholder="Search">
+
+    <!-- Filters -->
+    <div class="row mb-3">
+        <div class="col-md-4">
+            <select id="typeFilter" class="form-control">
+                <option value="">All Types</option>
+            </select>
+        </div>
+
+        <div class="col-md-4">
+            <select id="divisionFilter" class="form-control">
+                <option value="">All Divisions</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Table -->
+    <table class="table table-hover">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Division</th>
+                <th>Date</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="results"></tbody>
+    </table>
+
+    <!-- Pagination -->
+    <div id="pagination" class="mt-3"></div>
+</div>
+
+<!-- 🔥 SUMMARY MODAL -->
+<div id="summaryModal" style="
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: white;
+    padding: 20px;
+    width: 500px;
+    max-width: 90%;
+    border-radius: 10px;
+    box-shadow: 0 0 20px rgba(0,0,0,0.3);
+    display: none;
+    z-index: 9999;
+">
+    <h5>AI Summary</h5>
+    <p id="summaryText" style="max-height: 200px; overflow-y: auto;"></p>
+
+    <div class="mt-3 text-end">
+        <button class="btn btn-secondary me-2" onclick="closeModal()">Close</button>
+        <a id="openFileBtn" class="btn btn-primary" target="_blank">Open File</a>
+    </div>
+</div>
 
 <style>
-
-body{
-background:#f5f7fb;
+.highlight {
+    background-color: yellow;
+    padding: 2px;
+    border-radius: 3px;
 }
 
-.report-card{
-border:none;
-border-radius:12px;
-box-shadow:0 4px 20px rgba(0,0,0,0.08);
-padding:20px;
-margin-bottom:15px;
+.dropdown-menu-custom {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: 35px;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    z-index: 1000;
+    min-width: 120px;
 }
 
-.summary{
-color:#666;
-font-size:14px;
+.dropdown-menu-custom button,
+.dropdown-menu-custom a {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    border: none;
+    background: none;
+    text-align: left;
+    text-decoration: none;
+    color: #333;
+    cursor: pointer;
 }
 
+.dropdown-menu-custom button:hover,
+.dropdown-menu-custom a:hover {
+    background: #f5f5f5;
+}
 </style>
 
-</head>
+<script>
 
-<body>
+<!-- 🔥 ROLE FROM BACKEND -->
+window.userRole = "{{ role }}";
 
-{% include "navbar.html" %}
-<div class="container mt-5">
+let allReports = [];
+let filteredReports = [];
+let currentPage = 1;
+const rowsPerPage = 10;
 
-<h2 class="mb-4 text-center">Search Reports</h2>
 
-<div class="input-group mb-4">
+// 🔹 Load data
+fetch('/api/all-reports')
+.then(res => res.json())
+.then(data => {
+    allReports = data.reverse();
+    filteredReports = allReports;
+    renderTable();
+    loadFilters(data);
+    renderPagination();
+});
 
-<input 
-type="text" 
-id="searchInput" 
-class="form-control"
-placeholder="Search reports..."
->
 
-<button class="btn btn-success" onclick="searchReports()">
-Search
-</button>
+// 🔹 Highlight
+function highlight(text, keyword){
+    if(!keyword) return text;
+    let regex = new RegExp(`(${keyword})`, "gi");
+    return text.replace(regex, `<span class="highlight">$1</span>`);
+}
 
-</div>
 
-<div id="results"></div>
+// 🔹 Render Table
+function renderTable(){
 
-</div>
+    let keyword = document.getElementById("searchBox").value.toLowerCase();
+    let table = document.getElementById("results");
+    table.innerHTML = "";
 
-<script src="/static/js/main.js"></script>
+    let start = (currentPage - 1) * rowsPerPage;
+    let end = start + rowsPerPage;
+    let pageData = filteredReports.slice(start, end);
 
-</body>
-</html>
+    if(pageData.length === 0){
+        table.innerHTML = "<tr><td colspan='6'>No results found</td></tr>";
+        return;
+    }
+
+    pageData.forEach(r => {
+
+        let fileUrl = `/${r.file_path}`;
+
+        table.innerHTML += `
+        <tr id="row-${r.document_id}">
+            <td>${r.document_id}</td>
+            <td>${highlight(r.report_name || '', keyword)}</td>
+            <td>${highlight(r.report_type || '', keyword)}</td>
+            <td>${highlight(r.division || '-', keyword)}</td>
+            <td>${r.report_date}</td>
+
+            <td style="position: relative;">
+
+                <!-- VIEW -->
+                <button class="btn btn-sm btn-primary me-2"
+                    onclick="showSummary('${r.ai_summary || 'No summary available'}', '${fileUrl}')">
+                    View
+                </button>
+
+                <!-- MORE -->
+                <button class="btn btn-sm btn-outline-secondary"
+                    onclick="toggleMenu('${r.document_id}')">
+                    ⋮
+                </button>
+
+                <!-- DROPDOWN -->
+                <div id="menu-${r.document_id}" class="dropdown-menu-custom">
+
+                    ${window.userRole === "admin" ? `
+                        <button onclick="editReport('${r.document_id}')">Edit</button>
+                        <button onclick="deleteReport('${r.document_id}')">Delete</button>
+                    ` : ""}
+
+                    <a href="${fileUrl}" download>Download</a>
+                </div>
+
+            </td>
+        </tr>
+        `;
+    });
+}
+
+
+// 🔹 Pagination
+function renderPagination(){
+
+    let totalPages = Math.ceil(filteredReports.length / rowsPerPage);
+    let container = document.getElementById("pagination");
+
+    container.innerHTML = "";
+
+    container.innerHTML += `<button onclick="prevPage()" class="btn btn-sm btn-secondary me-2">Prev</button>`;
+
+    for(let i = 1; i <= totalPages; i++){
+        container.innerHTML += `
+            <button onclick="goToPage(${i})"
+                class="btn btn-sm ${i === currentPage ? 'btn-primary' : 'btn-outline-primary'} me-1">
+                ${i}
+            </button>
+        `;
+    }
+
+    container.innerHTML += `<button onclick="nextPage()" class="btn btn-sm btn-secondary ms-2">Next</button>`;
+}
+
+
+// 🔹 Navigation
+function goToPage(page){
+    currentPage = page;
+    renderTable();
+}
+
+function nextPage(){
+    let totalPages = Math.ceil(filteredReports.length / rowsPerPage);
+    if(currentPage < totalPages){
+        currentPage++;
+        renderTable();
+    }
+}
+
+function prevPage(){
+    if(currentPage > 1){
+        currentPage--;
+        renderTable();
+    }
+}
+
+
+// 🔹 Dropdown toggle
+function toggleMenu(id){
+
+    document.querySelectorAll('.dropdown-menu-custom')
+        .forEach(m => m.style.display = 'none');
+
+    let menu = document.getElementById(`menu-${id}`);
+
+    menu.style.display = (menu.style.display === "block") ? "none" : "block";
+}
+
+
+// 🔹 Close dropdown outside click
+document.addEventListener("click", function(e){
+    if(!e.target.closest('.dropdown-menu-custom') && !e.target.closest('button')){
+        document.querySelectorAll('.dropdown-menu-custom')
+            .forEach(m => m.style.display = 'none');
+    }
+});
+
+
+// 🔹 Summary modal
+function showSummary(summary, fileUrl){
+    document.getElementById("summaryText").innerText = summary;
+    document.getElementById("openFileBtn").href = fileUrl;
+    document.getElementById("summaryModal").style.display = "block";
+}
+
+function closeModal(){
+    document.getElementById("summaryModal").style.display = "none";
+}
+
+
+// 🔹 Delete
+async function deleteReport(id){
+
+    if(!confirm("Delete this report?")) return;
+
+    try{
+        let res = await fetch(`/api/delete-report/${id}`, { method: 'DELETE' });
+
+        if(res.ok){
+            filteredReports = filteredReports.filter(r => r.document_id !== id);
+            renderTable();
+            renderPagination();
+        }
+
+    } catch(err){
+        alert("Delete failed");
+    }
+}
+
+
+// 🔹 Edit
+function editReport(id){
+    window.location.href = `/edit/${id}`;
+}
+
+
+// 🔹 Filters
+document.getElementById("searchBox").addEventListener("input", filterData);
+document.getElementById("typeFilter").addEventListener("change", filterData);
+document.getElementById("divisionFilter").addEventListener("change", filterData);
+
+
+function filterData(){
+
+    let keyword = document.getElementById("searchBox").value.toLowerCase();
+    let type = document.getElementById("typeFilter").value;
+    let division = document.getElementById("divisionFilter").value;
+
+    filteredReports = allReports.filter(r => {
+
+        let matchKeyword =
+            (r.report_name || "").toLowerCase().includes(keyword) ||
+            (r.report_type || "").toLowerCase().includes(keyword) ||
+            (r.division || "").toLowerCase().includes(keyword);
+
+        let matchType = type ? r.report_type === type : true;
+        let matchDivision = division ? r.division === division : true;
+
+        return matchKeyword && matchType && matchDivision;
+    });
+
+    currentPage = 1;
+    renderTable();
+    renderPagination();
+}
+
+
+// 🔹 Load Filters
+function loadFilters(data){
+
+    let types = new Set();
+    let divisions = new Set();
+
+    data.forEach(r => {
+        if(r.report_type) types.add(r.report_type);
+        if(r.division) divisions.add(r.division);
+    });
+
+    let typeEl = document.getElementById("typeFilter");
+    let divEl = document.getElementById("divisionFilter");
+
+    types.forEach(v => {
+        typeEl.innerHTML += `<option value="${v}">${v}</option>`;
+    });
+
+    divisions.forEach(v => {
+        divEl.innerHTML += `<option value="${v}">${v}</option>`;
+    });
+}
+
+</script>
+
+{% endblock %}

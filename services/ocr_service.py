@@ -1,85 +1,150 @@
 import pytesseract
 from PIL import Image
+import cv2
+import os
 from pdf2image import convert_from_path
-import PyPDF2
 from docx import Document
-from pptx import Presentation
 
-# Tesseract path
+# ✅ SET TESSERACT PATH (VERY IMPORTANT)
 pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
-# Poppler path for OCR PDFs
-POPPLER_PATH = r"C:\poppler-25.12.0\Library\bin"
+
+# --------------------------------------------------
+# IMAGE PREPROCESSING (IMPROVED)
+# --------------------------------------------------
+def preprocess_image(image_path):
+    img = cv2.imread(image_path)
+
+    if img is None:
+        print("❌ Failed to read image:", image_path)
+        return None
+
+    # Convert to grayscale
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+    # Increase contrast
+    gray = cv2.convertScaleAbs(gray, alpha=1.5, beta=0)
+
+    # Noise removal
+    gray = cv2.medianBlur(gray, 3)
+
+    # Threshold
+    _, thresh = cv2.threshold(gray, 150, 255, cv2.THRESH_BINARY)
+
+    return thresh
 
 
-def extract_text(file_path):
+# --------------------------------------------------
+# OCR IMAGE
+# --------------------------------------------------
+def extract_text_from_image(image_path):
+    try:
+        processed_img = preprocess_image(image_path)
 
+        if processed_img is None:
+            return ""
+
+        text = pytesseract.image_to_string(
+            processed_img,
+            config='--oem 3 --psm 6'
+        )
+
+        print("🟢 IMAGE OCR TEXT:", text[:200])
+
+        return text.strip()
+
+    except Exception as e:
+        print("❌ Image OCR error:", e)
+        return ""
+
+
+# --------------------------------------------------
+# OCR PDF
+# --------------------------------------------------
+def extract_text_from_pdf(pdf_path):
     text = ""
-    file_path_lower = file_path.lower()
 
-    # -------------------------
-    # TXT files
-    # -------------------------
-    if file_path_lower.endswith(".txt"):
-        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-            text = f.read()
+    try:
+        images = convert_from_path(pdf_path)
 
-    # -------------------------
-    # DOCX files
-    # -------------------------
-    elif file_path_lower.endswith(".docx"):
-        doc = Document(file_path)
+        for i, img in enumerate(images):
+            temp_path = f"temp_{i}.png"
+            img.save(temp_path, "PNG")
+
+            processed_img = preprocess_image(temp_path)
+
+            if processed_img is not None:
+                page_text = pytesseract.image_to_string(
+                    processed_img,
+                    config='--oem 3 --psm 6'
+                )
+                text += page_text + "\n"
+
+            os.remove(temp_path)
+
+        print("🟢 PDF OCR TEXT:", text[:200])
+
+        return text.strip()
+
+    except Exception as e:
+        print("❌ PDF OCR error:", e)
+        return ""
+
+
+# --------------------------------------------------
+# DOCX TEXT EXTRACTION (NO OCR)
+# --------------------------------------------------
+def extract_text_from_docx(docx_path):
+    try:
+        doc = Document(docx_path)
         text = "\n".join([para.text for para in doc.paragraphs])
 
-    # -------------------------
-    # PPTX files
-    # -------------------------
-    elif file_path_lower.endswith(".pptx"):
-        prs = Presentation(file_path)
-        slides_text = []
+        print("🟢 DOCX TEXT:", text[:200])
 
-        for slide in prs.slides:
-            for shape in slide.shapes:
-                if hasattr(shape, "text"):
-                    slides_text.append(shape.text)
+        return text.strip()
 
-        text = "\n".join(slides_text)
+    except Exception as e:
+        print("❌ DOCX error:", e)
+        return ""
 
-    # -------------------------
-    # PDF files
-    # -------------------------
-    elif file_path_lower.endswith(".pdf"):
 
-        # First try direct PDF text extraction
-        try:
-            with open(file_path, "rb") as pdf_file:
-                reader = PyPDF2.PdfReader(pdf_file)
+# --------------------------------------------------
+# TXT FILE
+# --------------------------------------------------
+def extract_text_from_txt(txt_path):
+    try:
+        with open(txt_path, "r", encoding="utf-8") as f:
+            text = f.read()
 
-                for page in reader.pages:
-                    page_text = page.extract_text()
-                    if page_text:
-                        text += page_text
+        print("🟢 TXT TEXT:", text[:200])
 
-        except Exception:
-            text = ""
+        return text.strip()
 
-        # If no text extracted → use OCR
-        if len(text.strip()) < 20:
-            print("PDF appears scanned → using OCR")
+    except Exception as e:
+        print("❌ TXT error:", e)
+        return ""
 
-            pages = convert_from_path(file_path, poppler_path=POPPLER_PATH)
 
-            for page in pages:
-                text += pytesseract.image_to_string(page)
+# --------------------------------------------------
+# MAIN FUNCTION
+# --------------------------------------------------
+def extract_text(file_path):
+    ext = file_path.split('.')[-1].lower()
 
-    # -------------------------
-    # Images
-    # -------------------------
+    print(f"📂 Processing file: {file_path} | Type: {ext}")
+
+    if ext in ['png', 'jpg', 'jpeg']:
+        return extract_text_from_image(file_path)
+
+    elif ext == 'pdf':
+        return extract_text_from_pdf(file_path)
+
+    elif ext == 'docx':
+        return extract_text_from_docx(file_path)
+
+    elif ext == 'txt':
+        return extract_text_from_txt(file_path)
+
     else:
-        try:
-            image = Image.open(file_path)
-            text = pytesseract.image_to_string(image)
-        except Exception:
-            text = ""
-
-    return text.strip()
+        print("⚠️ Unsupported file type:", ext)
+        return ""

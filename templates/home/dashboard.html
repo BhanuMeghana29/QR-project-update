@@ -1,0 +1,90 @@
+{% extends "layouts/base.html" %}
+
+{% block title %} Dashboard {% endblock %}
+
+{% block content %}
+
+<div class="py-4">
+    <h2>Dashboard</h2>
+</div>
+
+<div class="row">
+
+    <!-- Total Reports -->
+    <div class="col-md-6">
+        <div class="card shadow p-3">
+            <h5>Total Reports</h5>
+            <h2 id="totalReports">0</h2>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="col-md-6">
+        <div class="card shadow p-3">
+            <h5>Quick Actions</h5>
+            <a href="/upload" class="btn btn-primary mb-2">Upload Report</a>
+            <a href="/search" class="btn btn-secondary">Search Reports</a>
+        </div>
+    </div>
+
+</div>
+
+<hr>
+
+<!-- Recent Reports Table -->
+<div class="card shadow mt-4">
+    <div class="card-header">
+        <h5>Recent Reports</h5>
+    </div>
+    <div class="card-body">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Document ID</th>
+                    <th>Report Name</th>
+                    <th>Type</th>
+                    <th>Division</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody id="reportTable"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+
+// ✅ Load stats
+fetch('/api/stats')
+.then(res => res.json())
+.then(data => {
+    document.getElementById('totalReports').innerText = data.total_reports;
+});
+
+
+// ✅ Load reports (latest first)
+fetch('/api/all-reports')
+.then(res => res.json())
+.then(data => {
+
+    let table = document.getElementById('reportTable');
+    table.innerHTML = '';
+
+    data.reverse().slice(0, 10).forEach(report => {  // 🔥 show only latest 10
+        table.innerHTML += `
+            <tr>
+                <td>${report.document_id}</td>
+                <td>${report.report_name}</td>
+                <td>${report.report_type}</td>
+                <td>${report.division || '-'}</td>
+                <td>${report.report_date}</td>
+            </tr>
+        `;
+    });
+
+})
+.catch(err => console.log("Dashboard error:", err));
+
+</script>
+
+{% endblock content %}

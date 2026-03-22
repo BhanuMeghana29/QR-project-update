@@ -1,45 +1,73 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, session
 from config import users_collection
 from models.user_model import create_user, verify_password
 
 auth_bp = Blueprint("auth", __name__)
 
-# Register API
 
-@auth_bp.route("/register", methods=["POST"])
+# ---------------- REGISTER ----------------
+@auth_bp.route("/api/register", methods=["POST"])
 def register():
-    data = request.json
 
-    required_fields = ["username", "email", "password"]
-    for field in required_fields:
-        if not data.get(field):
-            return jsonify({"error": f"{field} is required"}), 400
+    try:
+        data = request.json
 
-    if users_collection.find_one({"email": data["email"]}):
-        return jsonify({"error": "User already exists"}), 409
+        # 🔥 Required fields (NO EMAIL now)
+        if not data.get("username") or not data.get("password"):
+            return jsonify({"error": "Username and password required"}), 400
 
-    user = create_user(data)
-    users_collection.insert_one(user)
+        # 🔥 Check existing user
+        if users_collection.find_one({"username": data["username"]}):
+            return jsonify({"error": "User already exists"}), 409
 
-    return jsonify({"message": "User registered successfully"}), 201
+        # 🔥 Create user (role = user)
+        user = create_user({
+            "username": data["username"],
+            "password": data["password"],
+            "role": "user"
+        })
+
+        users_collection.insert_one(user)
+
+        return jsonify({"message": "User registered successfully"}), 201
+
+    except Exception as e:
+        print("REGISTER ERROR:", e)
+        return jsonify({"error": "Server error"}), 500
 
 
-# Login API
-
-@auth_bp.route("/login", methods=["POST"])
+# ---------------- LOGIN ----------------
+@auth_bp.route("/api/login", methods=["POST"])
 def login():
-    data = request.json
 
-    if not data.get("email") or not data.get("password"):
-        return jsonify({"error": "Email and password required"}), 400
+    try:
+        data = request.json
 
-    user = users_collection.find_one({"email": data["email"]})
+        if not data.get("username") or not data.get("password"):
+            return jsonify({"error": "Username and password required"}), 400
 
-    if not user or not verify_password(user, data["password"]):
-        return jsonify({"error": "Invalid credentials"}), 401
+        # 🔥 Find user
+        user = users_collection.find_one({"username": data["username"]})
 
-    return jsonify({
-        "message": "Login successful",
-        "username": user["username"],
-        "role": user["role"]
-    }), 200
+        if not user or not verify_password(user, data["password"]):
+            return jsonify({"error": "Invalid credentials"}), 401
+
+        # 🔐 Store session
+        session["user"] = user["username"]
+        session["role"] = user["role"]
+
+        # 🔥 Remember me
+        if data.get("remember"):
+            session.permanent = True
+        else:
+            session.permanent = False
+
+        return jsonify({
+            "message": "Login successful",
+            "username": user["username"],
+            "role": user["role"]
+        }), 200
+
+    except Exception as e:
+        print("LOGIN ERROR:", e)
+        return jsonify({"error": "Server error"}), 500
