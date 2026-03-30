@@ -1,6 +1,5 @@
 from datetime import datetime
 
-
 def create_report(data):
     return {
         "document_id": data.get("document_id"),
@@ -11,7 +10,10 @@ def create_report(data):
         "prepared_by": data.get("prepared_by"),
         "report_date": data.get("report_date"),
         "summary": data.get("summary"),
-        "file_path": data.get("file_path"),
+
+        # FIXED: support multiple files
+        "files": data.get("files", []),
+
         "ocr_text": data.get("ocr_text"),
         "ai_summary": data.get("ai_summary"),
         "uploaded_at": data.get("uploaded_at")

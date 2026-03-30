@@ -5,10 +5,8 @@
 <div class="container mt-4">
     <h2>Search Reports</h2>
 
-    <!-- 🔍 Search -->
     <input type="text" id="searchBox" class="form-control mb-3" placeholder="Search">
 
-    <!-- Filters -->
     <div class="row mb-3">
         <div class="col-md-4">
             <select id="typeFilter" class="form-control">
@@ -23,7 +21,6 @@
         </div>
     </div>
 
-    <!-- Table -->
     <table class="table table-hover">
         <thead>
             <tr>
@@ -38,11 +35,10 @@
         <tbody id="results"></tbody>
     </table>
 
-    <!-- Pagination -->
     <div id="pagination" class="mt-3"></div>
 </div>
 
-<!-- 🔥 SUMMARY MODAL -->
+<!-- SUMMARY MODAL -->
 <div id="summaryModal" style="
     position: fixed;
     top: 50%;
@@ -107,7 +103,6 @@
 
 <script>
 
-<!-- 🔥 ROLE FROM BACKEND -->
 window.userRole = "{{ role }}";
 
 let allReports = [];
@@ -116,7 +111,7 @@ let currentPage = 1;
 const rowsPerPage = 10;
 
 
-// 🔹 Load data
+// Load data
 fetch('/api/all-reports')
 .then(res => res.json())
 .then(data => {
@@ -128,7 +123,7 @@ fetch('/api/all-reports')
 });
 
 
-// 🔹 Highlight
+// Highlight
 function highlight(text, keyword){
     if(!keyword) return text;
     let regex = new RegExp(`(${keyword})`, "gi");
@@ -136,7 +131,7 @@ function highlight(text, keyword){
 }
 
 
-// 🔹 Render Table
+// Render Table
 function renderTable(){
 
     let keyword = document.getElementById("searchBox").value.toLowerCase();
@@ -154,7 +149,10 @@ function renderTable(){
 
     pageData.forEach(r => {
 
-        let fileUrl = `/${r.file_path}`;
+        // FIXED URL (important)
+        let fileUrl = (r.files && r.files.length > 0)
+            ? `/api/${r.files[0]}`
+            : "#";
 
         table.innerHTML += `
         <tr id="row-${r.document_id}">
@@ -166,19 +164,16 @@ function renderTable(){
 
             <td style="position: relative;">
 
-                <!-- VIEW -->
                 <button class="btn btn-sm btn-primary me-2"
                     onclick="showSummary('${r.ai_summary || 'No summary available'}', '${fileUrl}')">
                     View
                 </button>
 
-                <!-- MORE -->
                 <button class="btn btn-sm btn-outline-secondary"
                     onclick="toggleMenu('${r.document_id}')">
                     ⋮
                 </button>
 
-                <!-- DROPDOWN -->
                 <div id="menu-${r.document_id}" class="dropdown-menu-custom">
 
                     ${window.userRole === "admin" ? `
@@ -186,7 +181,7 @@ function renderTable(){
                         <button onclick="deleteReport('${r.document_id}')">Delete</button>
                     ` : ""}
 
-                    <a href="${fileUrl}" download>Download</a>
+                    <a href="${fileUrl}" target="_blank">Download</a>
                 </div>
 
             </td>
@@ -196,7 +191,7 @@ function renderTable(){
 }
 
 
-// 🔹 Pagination
+// Pagination
 function renderPagination(){
 
     let totalPages = Math.ceil(filteredReports.length / rowsPerPage);
@@ -219,7 +214,7 @@ function renderPagination(){
 }
 
 
-// 🔹 Navigation
+// Navigation
 function goToPage(page){
     currentPage = page;
     renderTable();
@@ -241,7 +236,7 @@ function prevPage(){
 }
 
 
-// 🔹 Dropdown toggle
+// Dropdown toggle
 function toggleMenu(id){
 
     document.querySelectorAll('.dropdown-menu-custom')
@@ -253,7 +248,7 @@ function toggleMenu(id){
 }
 
 
-// 🔹 Close dropdown outside click
+// Close dropdown outside click
 document.addEventListener("click", function(e){
     if(!e.target.closest('.dropdown-menu-custom') && !e.target.closest('button')){
         document.querySelectorAll('.dropdown-menu-custom')
@@ -262,7 +257,7 @@ document.addEventListener("click", function(e){
 });
 
 
-// 🔹 Summary modal
+// Summary modal
 function showSummary(summary, fileUrl){
     document.getElementById("summaryText").innerText = summary;
     document.getElementById("openFileBtn").href = fileUrl;
@@ -274,7 +269,7 @@ function closeModal(){
 }
 
 
-// 🔹 Delete
+// Delete
 async function deleteReport(id){
 
     if(!confirm("Delete this report?")) return;
@@ -294,13 +289,13 @@ async function deleteReport(id){
 }
 
 
-// 🔹 Edit
+// Edit
 function editReport(id){
     window.location.href = `/edit/${id}`;
 }
 
 
-// 🔹 Filters
+// Filters
 document.getElementById("searchBox").addEventListener("input", filterData);
 document.getElementById("typeFilter").addEventListener("change", filterData);
 document.getElementById("divisionFilter").addEventListener("change", filterData);
@@ -331,7 +326,7 @@ function filterData(){
 }
 
 
-// 🔹 Load Filters
+// Load Filters
 function loadFilters(data){
 
     let types = new Set();

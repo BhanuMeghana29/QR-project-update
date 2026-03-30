@@ -1,86 +1,189 @@
 from transformers import pipeline
 import re
 
-
-
-# ✅ Lightweight model
+# ---------------------------------------
+# LOAD MODEL
+# ---------------------------------------
 summarizer = pipeline(
     "summarization",
-    model="sshleifer/distilbart-cnn-6-6",
+    model="facebook/bart-large-cnn",
     device=-1
 )
 
 
-
-
-# -----------------------------
-# Clean text
-# -----------------------------
+# ---------------------------------------
+# CLEAN TEXT
+# ---------------------------------------
 def clean_text(text):
 
     if not text:
         return ""
 
-    # remove weird characters
     text = re.sub(r"[^\x00-\x7F]+", " ", text)
-
-    # normalize spaces
     text = re.sub(r"\s+", " ", text)
 
     return text.strip()
 
 
-# -----------------------------
-# Format short text nicely
-# -----------------------------
+# ---------------------------------------
+# REMOVE NOISE
+# ---------------------------------------
+def remove_noise(text):
+
+    sentences = text.split(".")
+
+    filtered = []
+
+    for s in sentences:
+        s = s.strip()
+
+        if len(s) < 30:
+            continue
+
+        if any(k in s.lower() for k in [
+            "copyright",
+            "all rights reserved",
+            "no part of this",
+            "any similarity",
+            "fictional",
+            "isbn",
+            "printed in",
+            "publisher"
+        ]):
+            continue
+
+        filtered.append(s)
+
+    return ". ".join(filtered)
+
+
+# ---------------------------------------
+# CHECK IF CHUNK IS MEANINGFUL
+# ---------------------------------------
+def is_meaningful(chunk):
+
+    words = chunk.split()
+
+    if len(words) < 50:
+        return False
+
+    avg_len = sum(len(w) for w in words) / len(words)
+
+    if avg_len < 3:
+        return False
+
+    return True
+
+
+# ---------------------------------------
+# SPLIT INTO CHUNKS
+# ---------------------------------------
+def split_into_chunks(text, max_words=300):
+
+    words = text.split()
+    chunks = []
+
+    for i in range(0, len(words), max_words):
+        chunk = " ".join(words[i:i + max_words])
+        chunks.append(chunk)
+
+    return chunks
+
+
+# ---------------------------------------
+# SUMMARIZE SINGLE CHUNK
+# ---------------------------------------
+def summarize_chunk(chunk):
+
+    try:
+        result = summarizer(
+            chunk,
+            max_length=120,
+            min_length=40,
+            do_sample=False
+        )
+
+        return result[0]["summary_text"]
+
+    except Exception as e:
+        print("Chunk summarization error:", e)
+        return ""
+
+
+# ---------------------------------------
+# FORMAT SHORT TEXT
+# ---------------------------------------
 def format_short_text(text):
 
-    lines = text.split("\n")
+    sentences = text.split(".")
+    sentences = [s.strip() for s in sentences if len(s.strip()) > 20]
 
-    # remove empty lines
-    lines = [line.strip() for line in lines if line.strip()]
-
-    # convert to bullet format
-    formatted = "\n".join([f"• {line}" for line in lines])
-
-    return formatted
+    return "\n".join([f"• {s}" for s in sentences[:5]])
 
 
-# -----------------------------
-# Generate summary
-# -----------------------------
+# ---------------------------------------
+# MAIN FUNCTION
+# ---------------------------------------
 def generate_summary(text):
 
     if not text:
         return ""
 
     try:
+        # Step 1: Clean text
         text = clean_text(text)
 
-        # 🔥 IMPORTANT: HANDLE SHORT TEXT
-        if len(text) < 100:
-            print("⚠️ Text too short → skipping AI summary")
+        # Step 2: Remove noise
+        text = remove_noise(text)
 
+        print("\n--- CLEANED TEXT SAMPLE ---\n", text[:500])
+
+        # Step 3: Handle short text
+        if len(text) < 150:
+            print("Text too short → skipping AI")
             return format_short_text(text)
 
-        # limit input size
-        text = text[:1000]
+        # Step 4: Split into chunks
+        chunks = split_into_chunks(text, max_words=300)
 
-        result = summarizer(
-            text,
-            max_length=120,
-            min_length=20,   # 🔥 reduced to avoid warning
-            do_sample=False
-        )
+        print(f"Total chunks before filtering: {len(chunks)}")
 
-        summary = result[0]["summary_text"]
+        # Step 5: Limit chunks (important)
+        chunks = chunks[:20]
 
-        print("✅ AI Summary generated:", summary[:100])
+        chunk_summaries = []
 
-        return summary
+        # Step 6: Process chunks
+        for i, chunk in enumerate(chunks):
+            print(f"Processing chunk {i+1}/{len(chunks)}")
+
+            if not is_meaningful(chunk):
+                print("Skipping noisy chunk")
+                continue
+
+            summary = summarize_chunk(chunk)
+
+            if summary:
+                chunk_summaries.append(summary)
+
+        if not chunk_summaries:
+            return "No meaningful content found for summarization."
+
+        # Step 7: Combine summaries
+        combined_summary = "\n".join(chunk_summaries)
+
+        # Step 8: Final summarization
+        if len(chunk_summaries) > 3:
+            print("Generating final summary...")
+
+            final_input = " ".join(chunk_summaries[:10])
+
+            final = summarize_chunk(final_input)
+
+            return final if final else combined_summary
+
+        return combined_summary
 
     except Exception as e:
-
-        print("❌ AI summarization failed:", e)
-
+        print("Summarization failed:", e)
         return ""

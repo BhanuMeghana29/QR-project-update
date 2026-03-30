@@ -1,194 +1,173 @@
 {% extends "layouts/base.html" %}
-
 {% block content %}
 
 <div class="container mt-4">
     <h2>Upload Report</h2>
 
-    <!-- ✅ TOAST -->
-    <div id="toast" style="
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        background: #28a745;
-        color: white;
-        padding: 12px 20px;
-        border-radius: 8px;
-        display: none;
-        z-index: 9999;
-    ">
-        ✔ Uploaded successfully
-    </div>
-
-    <!-- ✅ LOADER -->
-    <div id="loader" style="
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        display: none;
-        z-index: 9999;
-    ">
-        <div class="spinner-border text-primary"></div>
-    </div>
-
-    <form id="uploadForm" enctype="multipart/form-data">
+    <form id="uploadForm" method="POST" enctype="multipart/form-data">
 
         <div class="row">
 
-            <!-- Report Name -->
             <div class="col-md-6 mb-3">
                 <label>Report Name *</label>
                 <input type="text" name="report_name" class="form-control" required>
             </div>
 
-            <!-- ✅ FIXED: Report Type (typing + suggestions) -->
             <div class="col-md-6 mb-3">
                 <label>Report Type *</label>
                 <input list="reportTypes" name="report_type" class="form-control" required>
                 <datalist id="reportTypes"></datalist>
             </div>
 
-            <!-- ✅ FIXED: Division -->
             <div class="col-md-6 mb-3">
-                <label>Division / Section *</label>
+                <label>Division *</label>
                 <input list="divisions" name="division" class="form-control" required>
                 <datalist id="divisions"></datalist>
             </div>
 
-            <!-- Report ID -->
             <div class="col-md-6 mb-3">
-                <label>Report ID *</label>
+                <label>Document ID *</label>
                 <input type="text" name="document_id" class="form-control" required>
             </div>
 
-            <!-- ✅ FIXED: Equipment -->
             <div class="col-md-6 mb-3">
                 <label>Machine / Equipment</label>
                 <input list="equipmentList" name="equipment" class="form-control">
                 <datalist id="equipmentList"></datalist>
             </div>
 
-            <!-- Prepared By -->
             <div class="col-md-6 mb-3">
                 <label>Prepared By *</label>
                 <input type="text" name="prepared_by" class="form-control" required>
             </div>
 
-            <!-- Date -->
             <div class="col-md-6 mb-3">
                 <label>Report Date *</label>
                 <input type="date" name="report_date" class="form-control" required>
             </div>
 
-            <!-- Summary -->
             <div class="col-md-12 mb-3">
-                <label>Summary / Description</label>
+                <label>Summary</label>
                 <textarea name="summary" class="form-control"></textarea>
             </div>
 
-            <!-- File -->
+            <!-- FILE INPUT -->
             <div class="col-md-12 mb-3">
-                <label>Upload File *</label>
-                <input type="file" name="file" class="form-control" required>
+                <label>Upload Files *</label>
+                <input type="file" id="files" class="form-control" multiple>
+                <small id="fileCountText" class="text-muted">No files selected</small>
             </div>
+
+            <ul id="fileList"></ul>
 
         </div>
 
-        <button id="uploadBtn" class="btn btn-primary">Upload</button>
+        <button class="btn btn-primary">Upload</button>
 
     </form>
 </div>
 
 <script>
 
-// 🔹 Load dropdown suggestions
-function loadDropdowns() {
-    fetch('/api/dropdowns')
-    .then(res => res.json())
-    .then(data => {
+// -------------------- DROPDOWNS --------------------
+fetch('/api/dropdowns')
+.then(res => res.json())
+.then(data => {
 
-        let types = data.report_type || [];
-        let divisions = data.division || [];
-        let equipment = data.equipment || [];
+    let typeEl = document.getElementById('reportTypes');
+    let divisionEl = document.getElementById('divisions');
+    let equipEl = document.getElementById('equipmentList');
 
-        let typeEl = document.getElementById('reportTypes');
-        let divisionEl = document.getElementById('divisions');
-        let equipEl = document.getElementById('equipmentList');
+    typeEl.innerHTML = '';
+    divisionEl.innerHTML = '';
+    equipEl.innerHTML = '';
 
-        typeEl.innerHTML = '';
-        divisionEl.innerHTML = '';
-        equipEl.innerHTML = '';
+    (data.report_type || []).forEach(v => {
+        typeEl.innerHTML += `<option value="${v}">`;
+    });
 
-        types.forEach(v => {
-            typeEl.innerHTML += `<option value="${v}">`;
-        });
+    (data.division || []).forEach(v => {
+        divisionEl.innerHTML += `<option value="${v}">`;
+    });
 
-        divisions.forEach(v => {
-            divisionEl.innerHTML += `<option value="${v}">`;
-        });
+    (data.equipment || []).forEach(v => {
+        equipEl.innerHTML += `<option value="${v}">`;
+    });
 
-        equipment.forEach(v => {
-            equipEl.innerHTML += `<option value="${v}">`;
-        });
+});
 
-    })
-    .catch(err => console.log("Dropdown error:", err));
+// -------------------- FILE HANDLING --------------------
+let selectedFiles = [];
+
+document.getElementById("files").addEventListener("change", function(e) {
+    let newFiles = Array.from(e.target.files);
+
+    selectedFiles = selectedFiles.concat(newFiles);
+
+    updateFileList();
+
+    e.target.value = "";
+});
+
+function updateFileList() {
+    let list = document.getElementById("fileList");
+    let fileCountText = document.getElementById("fileCountText");
+
+    list.innerHTML = "";
+
+    selectedFiles.forEach((file, index) => {
+        let li = document.createElement("li");
+        li.innerHTML = `
+            ${file.name}
+            <button type="button" onclick="removeFile(${index})">Remove</button>
+        `;
+        list.appendChild(li);
+    });
+
+    // Update file count text
+    if (selectedFiles.length === 0) {
+        fileCountText.innerText = "No files selected";
+    } else if (selectedFiles.length === 1) {
+        fileCountText.innerText = "1 file selected";
+    } else {
+        fileCountText.innerText = selectedFiles.length + " files selected";
+    }
 }
 
-loadDropdowns();
+function removeFile(index) {
+    selectedFiles.splice(index, 1);
+    updateFileList();
+}
 
-
-// 🔥 SUBMIT FORM
-document.getElementById('uploadForm').addEventListener('submit', async function(e){
+// -------------------- SUBMIT --------------------
+document.getElementById("uploadForm").addEventListener("submit", async function(e) {
     e.preventDefault();
 
-    let form = this;
-    let button = document.getElementById("uploadBtn");
-    let loader = document.getElementById("loader");
+    // Manual validation for files
+    if (selectedFiles.length === 0) {
+        alert("Please select at least one file");
+        return;
+    }
 
-    button.disabled = true;
-    button.innerText = "Uploading...";
-    loader.style.display = "block";
+    let formData = new FormData(this);
 
-    let formData = new FormData(form);
+    // Append files manually
+    selectedFiles.forEach(file => {
+        formData.append("files", file);
+    });
 
-    try {
-        let res = await fetch('/api/upload-report', {
-            method: 'POST',
-            body: formData
-        });
+    let res = await fetch("/api/upload-report", {
+        method: "POST",
+        body: formData
+    });
 
-        let data = await res.json();
+    let data = await res.json();
 
-        loader.style.display = "none";
-
-        if(res.ok){
-
-            let toast = document.getElementById("toast");
-            toast.innerText = "✔ " + data.message;
-            toast.style.display = "block";
-
-            form.reset();
-
-            setTimeout(() => {
-                toast.style.display = "none";
-                window.location.href = "/";
-            }, 2000);
-
-        } else {
-            alert(data.error || "Upload failed");
-            button.disabled = false;
-            button.innerText = "Upload";
-        }
-
-    } catch(err){
-        console.log(err);
-        loader.style.display = "none";
-        alert("Upload failed");
-
-        button.disabled = false;
-        button.innerText = "Upload";
+    if (res.ok) {
+        alert("Uploaded successfully");
+        location.reload();
+    } else {
+        alert(data.error);
     }
 });
 

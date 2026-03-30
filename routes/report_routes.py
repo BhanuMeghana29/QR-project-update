@@ -4,19 +4,20 @@ from models.report_model import create_report
 from services.ocr_service import extract_text
 from services.storage_service import save_file
 from services.ai_service import generate_summary
+from flask import send_from_directory
 from utils.auth import admin_required
 
 import os
 from datetime import datetime
 
 
-# ✅ Blueprint
+# Blueprint
 report_bp = Blueprint("report", __name__, url_prefix="/api")
 
 UPLOAD_FOLDER = "uploads/reports"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-# ✅ Dropdown collection
+# Dropdown collection
 dropdowns_collection = db["dropdowns"]
 
 
@@ -41,20 +42,73 @@ def update_dropdown(field, value):
             "values": [value]
         })
 
+# file path
+
+@report_bp.route("/uploads/<path:filepath>")
+def serve_file(filepath):
+    full_path = os.path.join("uploads", filepath)
+
+    if not os.path.exists(full_path):
+        print("FILE NOT FOUND:", full_path)
+        return "File not found", 404
+
+    return send_from_directory("uploads", filepath)
 
 # --------------------------------------------------
-# Upload Report
+# GET DROPDOWNS
+# --------------------------------------------------
+@report_bp.route("/dropdowns", methods=["GET"])
+def get_dropdowns():
+
+    data = list(dropdowns_collection.find({}, {"_id": 0}))
+
+    result = {}
+    for item in data:
+        result[item["field"]] = item["values"]
+
+    return jsonify(result)
+
+
+# --------------------------------------------------
+# ADD DROPDOWN VALUE (ADMIN)
+# --------------------------------------------------
+@report_bp.route("/add-dropdown/<field>", methods=["POST"])
+@admin_required
+def add_dropdown(field):
+
+    value = request.json.get("value")
+
+    if not value:
+        return jsonify({"error": "Value required"}), 400
+
+    existing = dropdowns_collection.find_one({"field": field})
+
+    if existing:
+        if value not in existing["values"]:
+            dropdowns_collection.update_one(
+                {"field": field},
+                {"$push": {"values": value}}
+            )
+    else:
+        dropdowns_collection.insert_one({
+            "field": field,
+            "values": [value]
+        })
+
+    return jsonify({"message": "Added"})
+
+
+# --------------------------------------------------
+# Upload Report (UPDATED FOR MULTIPLE FILES)
 # --------------------------------------------------
 @report_bp.route("/upload-report", methods=["POST"])
 def upload_report():
 
-    if "file" not in request.files:
-        return jsonify({"error": "File is required"}), 400
+    files = request.files.getlist("files")
 
-    file = request.files["file"]
-
-    if file.filename == "":
-        return jsonify({"error": "No file selected"}), 400
+    #  FIX: safer validation
+    if not files or all(f.filename == "" for f in files):
+        return jsonify({"error": "Files are required"}), 400
 
     data = request.form
 
@@ -74,13 +128,23 @@ def upload_report():
     if reports_collection.find_one({"document_id": data["document_id"]}):
         return jsonify({"error": "Document ID already exists"}), 409
 
-    file_path = save_file(file, UPLOAD_FOLDER)
+    # SAVE MULTIPLE FILES
+    file_paths = []
 
+    for file in files:
+        if file and file.filename != "":
+            path = save_file(file, UPLOAD_FOLDER)
+            file_paths.append(path)
+
+    print("DEBUG FILE PATHS:", file_paths)  # debug
+
+    # OCR + AI
     extracted_text = ""
     ai_summary = ""
 
     try:
-        extracted_text = extract_text(file_path)
+        for path in file_paths:
+            extracted_text += extract_text(path) + "\n"
 
         if extracted_text.strip():
             ai_summary = generate_summary(extracted_text[:3000])
@@ -88,6 +152,7 @@ def upload_report():
     except Exception as e:
         print("OCR error:", e)
 
+    
     report = create_report({
         "document_id": data.get("document_id"),
         "report_name": data.get("report_name"),
@@ -97,7 +162,7 @@ def upload_report():
         "prepared_by": data.get("prepared_by"),
         "report_date": data.get("report_date"),
         "summary": data.get("summary"),
-        "file_path": file_path,
+        "files": file_paths,   # changed from file_paths → files
         "ocr_text": extracted_text,
         "ai_summary": ai_summary,
         "uploaded_at": datetime.utcnow()
@@ -105,31 +170,10 @@ def upload_report():
 
     reports_collection.insert_one(report)
 
-    # dropdown learning
-    update_dropdown("report_type", data.get("report_type"))
-    update_dropdown("division", data.get("division"))
-    update_dropdown("equipment", data.get("equipment"))
-
     return jsonify({"message": "Report uploaded successfully"}), 201
 
-
 # --------------------------------------------------
-# Get Dropdowns
-# --------------------------------------------------
-@report_bp.route("/dropdowns", methods=["GET"])
-def get_dropdowns():
-
-    data = list(dropdowns_collection.find({}, {"_id": 0}))
-
-    result = {}
-    for item in data:
-        result[item["field"]] = item["values"]
-
-    return jsonify(result)
-
-
-# --------------------------------------------------
-# Get All Reports
+# Get All Reports (UPDATED)
 # --------------------------------------------------
 @report_bp.route("/all-reports", methods=["GET"])
 def get_all_reports():
@@ -144,7 +188,7 @@ def get_all_reports():
             "division": 1,
             "equipment": 1,
             "report_date": 1,
-            "file_path": 1,
+            "files": 1,   # updated
             "ai_summary": 1
         }
     )
@@ -166,7 +210,7 @@ def get_stats():
 
 
 # --------------------------------------------------
-# Delete Report (ADMIN ONLY)
+# Delete Report
 # --------------------------------------------------
 @report_bp.route("/delete-report/<id>", methods=["DELETE"])
 @admin_required

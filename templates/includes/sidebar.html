@@ -43,7 +43,9 @@
             <!-- Dashboard -->
             <li class="nav-item">
                 <a href="/" class="nav-link">
-                    <span class="sidebar-icon">📊</span>
+                    <span class="sidebar-icon">
+                        <i class="bi bi-speedometer2"></i>
+                    </span>
                     <span class="sidebar-text">Dashboard</span>
                 </a>
             </li>
@@ -51,7 +53,9 @@
             <!-- Upload -->
             <li class="nav-item">
                 <a href="/upload" class="nav-link">
-                    <span class="sidebar-icon">⬆️</span>
+                    <span class="sidebar-icon">
+                        <i class="bi bi-upload"></i>
+                    </span>
                     <span class="sidebar-text">Upload Report</span>
                 </a>
             </li>
@@ -59,10 +63,50 @@
             <!-- Search -->
             <li class="nav-item">
                 <a href="/search" class="nav-link">
-                    <span class="sidebar-icon">🔍</span>
+                    <span class="sidebar-icon">
+                        <i class="bi bi-search"></i>
+                    </span>
                     <span class="sidebar-text">Search Reports</span>
                 </a>
             </li>
+
+            <!-- ADMIN SETTINGS -->
+            {% if session.get("role") == "admin" %}
+            
+            <li role="separator" class="dropdown-divider mt-4 mb-3 border-gray-700"></li>
+
+            <li class="nav-item">
+                <span class="nav-link text-muted">Settings</span>
+            </li>
+
+            <li class="nav-item">
+                <a href="/admin/report-types" class="nav-link">
+                    <span class="sidebar-icon">
+                        <i class="bi bi-list-ul"></i>
+                    </span>
+                    <span class="sidebar-text">Report Types</span>
+                </a>
+            </li>
+
+            <li class="nav-item">
+                <a href="/admin/divisions" class="nav-link">
+                    <span class="sidebar-icon">
+                        <i class="bi bi-diagram-3"></i>
+                    </span>
+                    <span class="sidebar-text">Divisions</span>
+                </a>
+            </li>
+
+            <li class="nav-item">
+                <a href="/admin/equipment" class="nav-link">
+                    <span class="sidebar-icon">
+                        <i class="bi bi-cpu"></i>
+                    </span>
+                    <span class="sidebar-text">Equipment</span>
+                </a>
+            </li>
+
+            {% endif %}
 
             <!-- Divider -->
             <li role="separator" class="dropdown-divider mt-4 mb-3 border-gray-700"></li>
@@ -70,7 +114,9 @@
             <!-- Logout -->
             <li class="nav-item">
                 <a href="/logout" class="nav-link">
-                    <span class="sidebar-icon">🚪</span>
+                    <span class="sidebar-icon">
+                        <i class="bi bi-box-arrow-right"></i>
+                    </span>
                     <span class="sidebar-text">Logout</span>
                 </a>
             </li>

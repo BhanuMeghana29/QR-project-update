@@ -83,6 +83,18 @@ def logout():
     session.clear()
     return redirect("/login")
 
+@app.route("/admin/report-types")
+def report_types():
+    return render_template("admin/manage_dropdown.html", field="report_type")
+
+@app.route("/admin/divisions")
+def divisions():
+    return render_template("admin/manage_dropdown.html", field="division")
+
+@app.route("/admin/equipment")
+def equipment():
+    return render_template("admin/manage_dropdown.html", field="equipment")
+
 
 # ------------------ ERROR PAGES ------------------
 
@@ -94,6 +106,20 @@ def error_404():
 @app.route("/500")
 def error_500():
     return render_template("home/page-500.html")
+
+# drodown options
+
+@app.route("/admin/report-types")
+def manage_report_types():
+    return render_template("admin/manage_dropdown.html", field="report_type")
+
+@app.route("/admin/divisions")
+def manage_divisions():
+    return render_template("admin/manage_dropdown.html", field="division")
+
+@app.route("/admin/equipment")
+def manage_equipment():
+    return render_template("admin/manage_dropdown.html", field="equipment")
 
 
 # ------------------ RUN ------------------
